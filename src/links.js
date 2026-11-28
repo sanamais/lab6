@@ -69,6 +69,12 @@ function checkAlias(alias) {
   }
 }
 
+async function findLink(code) {
+  const row = await db.oneOrNone('SELECT * FROM links WHERE code = $1', [code]);
+  if (!row) throw new ApiError(404, 'NOT_FOUND', `Посилання ${code} не існує`);
+  return row;
+}
+
 const insert = (code, url) =>
   db.one('INSERT INTO links (code, url) VALUES ($1, $2) RETURNING *', [code, url]);
 
@@ -109,4 +115,28 @@ api.post('/links', async (req, res) => {
 api.get('/links', async (req, res) => {
   const rows = await db.any('SELECT * FROM links ORDER BY created_at DESC');
   res.json(rows.map(toLink));
+});
+
+// Інформація про одне посилання
+api.get('/links/:code', async (req, res) => {
+  res.json(toLink(await findLink(req.params.code)));
+});
+
+// Змінити оригінальну адресу
+api.patch('/links/:code', async (req, res) => {
+  checkBody(req.body, ['url'], ['url']);
+  checkUrl(req.body.url);
+  const row = await db.oneOrNone(
+    'UPDATE links SET url = $2 WHERE code = $1 RETURNING *',
+    [req.params.code, req.body.url],
+  );
+  if (!row) throw new ApiError(404, 'NOT_FOUND', `Посилання ${req.params.code} не існує`);
+  res.json(toLink(row));
+});
+
+// Видалити посилання
+api.delete('/links/:code', async (req, res) => {
+  const result = await db.result('DELETE FROM links WHERE code = $1', [req.params.code]);
+  if (result.rowCount === 0) throw new ApiError(404, 'NOT_FOUND', `Посилання ${req.params.code} не існує`);
+  res.status(204).end();
 });
