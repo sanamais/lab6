@@ -1,10 +1,18 @@
+import { readFile } from 'node:fs/promises';
 import express from 'express';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
 import db from './db.js';
 import { ApiError, sendError } from './errors.js';
+
+// Специфікацію читаємо з файлу під час запуску — вона не дублюється в коді
+const spec = YAML.parse(await readFile(new URL('../openapi.yaml', import.meta.url), 'utf8'));
 
 const app = express();
 
 app.use(express.json());
+
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 
 app.get('/health', async (req, res) => {
   try {
