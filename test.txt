@@ -1,0 +1,185 @@
+Команди curl, згенеровані Swagger UI (http://localhost:8080/docs).
+Біля кожної команди - очікуваний код стану.
+
+==================== GET /health ====================
+
+# 200 - сервер і база працюють
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+
+# 503 - база зупинена (docker compose stop db)
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+
+==================== POST /api/links ====================
+
+# 201 - посилання з власним alias
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://www.lnu.edu.ua/",
+  "alias": "lnu-home"
+}'
+
+# 201 - посилання зі згенерованим кодом
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://github.com/"
+}'
+
+# 400 INVALID_URL - передано не адресу
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "not a url"
+}'
+
+# 400 INVALID_ALIAS - alias не відповідає формату
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://www.lnu.edu.ua/",
+  "alias": "a b"
+}'
+
+# 400 INVALID_BODY - спроба передати поле, яке формує сервер
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://www.lnu.edu.ua/",
+  "clicks": 100
+}'
+
+# 409 ALIAS_TAKEN - alias уже зайнятий
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://example.com/",
+  "alias": "lnu-home"
+}'
+
+# 500 - база зупинена (docker compose stop db)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://github.com/"
+}'
+
+==================== GET /api/links ====================
+
+# 200 - перелік посилань
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+
+# 500 - база зупинена
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+
+==================== GET /api/links/{code} ====================
+
+# 200 - інформація про посилання
+curl -X 'GET' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json'
+
+# 404 - посилання не існує
+curl -X 'GET' \
+  'http://localhost:8080/api/links/nope1' \
+  -H 'accept: application/json'
+
+# 500 - база зупинена
+curl -X 'GET' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json'
+
+==================== PATCH /api/links/{code} ====================
+
+# 200 - змінено оригінальну адресу
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://www.lnu.edu.ua/en/"
+}'
+
+# 400 INVALID_URL - небезпечна адреса javascript:
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "javascript:alert(1)"
+}'
+
+# 404 - посилання не існує
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/nope1' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://example.com/"
+}'
+
+# 500 - база зупинена
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://example.com/"
+}'
+
+==================== GET /{code} ====================
+
+# 302 - перехід на оригінальну адресу (у Swagger UI браузер сам іде за
+# перенаправленням, тому код 302 видно лише в терміналі з ключем -i)
+curl -i -X 'GET' \
+  'http://localhost:8080/lnu-home' \
+  -H 'accept: */*'
+
+# 404 - посилання не існує
+curl -X 'GET' \
+  'http://localhost:8080/nope1' \
+  -H 'accept: application/json'
+
+# 500 - база зупинена
+curl -X 'GET' \
+  'http://localhost:8080/lnu-home' \
+  -H 'accept: application/json'
+
+==================== DELETE /api/links/{code} ====================
+
+# 204 - посилання видалено
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: */*'
+
+# 404 - посилання вже не існує
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: application/json'
+
+# 500 - база зупинена
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/lnu-home' \
+  -H 'accept: */*'
