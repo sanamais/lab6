@@ -1,0 +1,310 @@
+openapi: 3.0.3
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  description: |
+    Сервіс скорочення посилань. Операції з посиланнями знаходяться під `/api`,
+    перехід за коротким посиланням — за адресою `/{code}` у корені сервера.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:8080
+    description: Локальний сервер (docker compose up)
+security: []
+tags:
+  - name: links
+    description: Керування короткими посиланнями
+  - name: redirect
+    description: Перехід за коротким посиланням
+  - name: service
+    description: Стан сервісу
+
+paths:
+  /api/links:
+    post:
+      tags: [links]
+      operationId: createLink
+      summary: Створити коротке посилання
+      description: |
+        Якщо `alias` не передано, сервіс генерує випадковий код із 6 символів.
+        Одну й ту саму адресу можна скоротити кілька разів — щоразу створюється нове посилання.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkCreate'
+            example:
+              url: https://www.lnu.edu.ua/
+              alias: lnu-home
+      responses:
+        '201':
+          description: Посилання створено
+          headers:
+            Location:
+              description: Адреса створеного ресурсу
+              schema:
+                type: string
+                example: /api/links/lnu-home
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: alias уже зайнятий або зарезервований сервісом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: ALIAS_TAKEN
+                message: Код lnu-home уже зайнятий
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [links]
+      operationId: listLinks
+      summary: Отримати перелік усіх посилань
+      description: Посилання впорядковані від найновішого до найстарішого.
+      responses:
+        '200':
+          description: Перелік посилань (може бути порожнім)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/links/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    get:
+      tags: [links]
+      operationId: getLink
+      summary: Отримати інформацію про посилання
+      responses:
+        '200':
+          description: Інформація про посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [links]
+      operationId: updateLink
+      summary: Змінити оригінальну адресу
+      description: Змінюється лише `url`; код, дата створення і лічильник залишаються.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkUpdate'
+            example:
+              url: https://www.lnu.edu.ua/en/
+      responses:
+        '200':
+          description: Посилання оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [links]
+      operationId: deleteLink
+      summary: Видалити посилання
+      responses:
+        '204':
+          description: Посилання видалено, тіла відповіді немає
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    get:
+      tags: [redirect]
+      operationId: followLink
+      summary: Перейти за коротким посиланням
+      description: |
+        Перенаправляє на оригінальну адресу і збільшує лічильник переходів на 1.
+        Використовується код 302, щоб браузер не кешував перенаправлення і кожен перехід доходив до сервера.
+      responses:
+        '302':
+          description: Перенаправлення на оригінальну адресу
+          headers:
+            Location:
+              description: Оригінальна адреса
+              schema:
+                type: string
+                format: uri
+                example: https://www.lnu.edu.ua/
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /health:
+    get:
+      tags: [service]
+      operationId: healthCheck
+      summary: Перевірити стан сервера і бази даних
+      responses:
+        '200':
+          description: Сервер і база працюють
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                database: up
+        '503':
+          description: Сервер працює, але база даних недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: error
+                database: down
+
+components:
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: Короткий код посилання
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{4,32}$'
+        example: aB3xK9
+
+  schemas:
+    LinkCreate:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Оригінальна адреса (лише http або https)
+          example: https://www.lnu.edu.ua/
+        alias:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{4,32}$'
+          description: Бажаний короткий код. Якщо не передано, код генерує сервіс.
+          example: lnu-home
+
+    LinkUpdate:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Нова оригінальна адреса (лише http або https)
+          example: https://www.lnu.edu.ua/en/
+
+    Link:
+      type: object
+      required: [code, shortUrl, url, clicks, createdAt]
+      properties:
+        code:
+          type: string
+          readOnly: true
+          example: lnu-home
+        shortUrl:
+          type: string
+          format: uri
+          readOnly: true
+          example: http://localhost:8080/lnu-home
+        url:
+          type: string
+          format: uri
+          example: https://www.lnu.edu.ua/
+        clicks:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 3
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-11-28T14:00:00.000Z'
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Машинний код помилки
+          enum: [INVALID_JSON, INVALID_BODY, INVALID_URL, INVALID_ALIAS, ALIAS_TAKEN, NOT_FOUND, INTERNAL]
+        message:
+          type: string
+          description: Пояснення для людини
+
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        database:
+          type: string
+          enum: [up, down]
+
+  responses:
+    BadRequest:
+      description: Некоректне тіло запиту, адреса або alias
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INVALID_URL
+            message: Поле url має бути абсолютною адресою
+    NotFound:
+      description: Посилання з таким кодом не існує
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: NOT_FOUND
+            message: Посилання aB3xK9 не існує
+    InternalError:
+      description: Внутрішня помилка сервера (наприклад, база даних недоступна)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: INTERNAL
+            message: Внутрішня помилка сервера
