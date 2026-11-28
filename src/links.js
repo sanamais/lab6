@@ -140,3 +140,14 @@ api.delete('/links/:code', async (req, res) => {
   if (result.rowCount === 0) throw new ApiError(404, 'NOT_FOUND', `Посилання ${req.params.code} не існує`);
   res.status(204).end();
 });
+
+// Перехід за коротким посиланням (поза API)
+export async function redirect(req, res) {
+  // лічильник збільшується в тому самому запиті, що й читання адреси
+  const row = await db.oneOrNone(
+    'UPDATE links SET clicks = clicks + 1 WHERE code = $1 RETURNING url',
+    [req.params.code],
+  );
+  if (!row) throw new ApiError(404, 'NOT_FOUND', `Посилання ${req.params.code} не існує`);
+  res.redirect(302, row.url);
+}

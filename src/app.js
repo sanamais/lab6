@@ -3,7 +3,7 @@ import express from 'express';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import db from './db.js';
-import { api } from './links.js';
+import { api, redirect } from './links.js';
 import { ApiError, sendError } from './errors.js';
 
 // Специфікацію читаємо з файлу під час запуску — вона не дублюється в коді
@@ -28,6 +28,8 @@ app.use('/api', api);
 
 // Невідомі шляхи API не мають потрапити в перехід за кодом
 app.use('/api', (req, res) => sendError(res, 404, 'NOT_FOUND', 'Такої операції немає'));
+
+app.get('/:code', redirect);
 
 app.use((req, res) => sendError(res, 404, 'NOT_FOUND', 'Сторінку не знайдено'));
 
